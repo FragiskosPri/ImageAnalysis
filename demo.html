@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ανάλυση Εικόνας - Jigsaw Reconstruction</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        html { scroll-behavior: smooth; }
+        body { background-color: #f8f9fa; position: relative; }
+        .result-box { min-height: 400px; display: flex; align-items: center; justify-content: center; background-color: #e9ecef; border-radius: 8px; }
+        #loadingSpinner { display: none; }
+        .img-fluid { max-height: 600px; object-fit: contain; }
+        .doc-image-container { text-align: center; margin: 2rem 0; padding: 1.5rem; background: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .doc-image-container img { max-height: 350px; margin-bottom: 0.5rem; border-radius: 6px; }
+        .nav-pills .nav-link { color: #6c757d; cursor: pointer; font-weight: 500; }
+        .nav-pills .nav-link.active { background-color: #0d6efd; color: white; font-weight: bold; }
+        .sticky-sidebar { position: sticky; top: 140px; }
+        .sidebar-nav .nav-link { color: #0d6efd; border-radius: 4px; padding: 0.5rem 1rem; margin-bottom: 0.25rem; font-size: 0.95rem; }
+        .sidebar-nav .nav-link:hover { background-color: #e9ecef; }
+        .sidebar-nav .nav-link.active { background-color: #0d6efd; color: white; }
+        .content-section { scroll-margin-top: 150px; }
+        .top-navbar-fixed { position: sticky; top: 0; z-index: 1020; background-color: white; }
+    </style>
+</head>
+<body data-bs-spy="scroll" data-bs-target="#doc-sidebar" data-bs-smooth-scroll="true" tabindex="0">
+
+<header class="pt-4 shadow-sm top-navbar-fixed border-bottom">
+    <div class="container d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex align-items-center gap-3">
+            <img src="https://upload.wikimedia.org/wikipedia/en/a/a4/UNIPI_Emblem.png" alt="UniPi Logo" style="height: 60px;">
+            <div>
+                <h1 class="h4 mb-0 fw-bold text-dark">Ανάλυση Εικόνας 2025-2026</h1>
+                <p class="mb-0 text-muted">Απαλλακτική Εργασία: Jigsaw Reconstruction</p>
+            </div>
+        </div>
+        <div class="text-end text-muted small">
+            <div class="fw-bold text-dark">Ομάδα:</div>
+            <div>Φ. Πρίντεζης (Π22235)</div>
+            <div>Γ. Κορομπίλης (Π22075)</div>
+            <div>Γ. Ζουμπουλίδης (Π22048)</div>
+        </div>
+    </div>
+    <div class="container">
+        <ul class="nav nav-pills pb-2">
+            <li class="nav-item me-2">
+                <a class="nav-link active" id="navDemo">Interactive Demo</a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" id="navDoc">Documentation</a>
+            </li>
+        </ul>
+    </div>
+</header>
+
+<div class="container my-4" id="demoView">
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold">Pipeline Settings</div>
+                <div class="card-body">
+                    <form id="solverForm">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Upload Image</label>
+                            <input class="form-control form-control-sm" type="file" id="imageInput" accept="image/*" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Grid Size (N x N)</label>
+                            <input type="number" id="gridSizeInput" class="form-control form-control-sm" value="5" min="2" max="25">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Weights Profile</label>
+                            <select id="weightProfile" class="form-select form-select-sm">
+                                <option value="balanced" selected>Standard (Math 0.85, AI 0.15)</option>
+                                <option value="classic">Pure Classical (Math 1.0)</option>
+                                <option value="ai">AI Heavy (Math 0.50, AI 0.50)</option>
+                                <option value="custom">Custom Weights</option>
+                            </select>
+                        </div>
+                        <div id="customWeights" class="bg-light p-3 rounded border mb-3 opacity-50 pe-none">
+                            <label class="form-label small w-100 d-flex justify-content-between">
+                                <span>Math (SSD)</span> <span id="valMath" class="fw-bold">0.85</span>
+                            </label>
+                            <input type="range" class="form-range" id="wMath" min="0" max="1" step="0.05" value="0.85">
+                            <label class="form-label small w-100 d-flex justify-content-between mt-2">
+                                <span>Deep Semantic</span> <span id="valDeep" class="fw-bold">0.15</span>
+                            </label>
+                            <input type="range" class="form-range" id="wDeep" min="0" max="1" step="0.05" value="0.15">
+                            <label class="form-label small w-100 d-flex justify-content-between mt-2">
+                                <span>Heuristic</span> <span id="valHeur" class="fw-bold">0.00</span>
+                            </label>
+                            <input type="range" class="form-range" id="wHeur" min="0" max="1" step="0.05" value="0.00">
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold" id="btnSolve">
+                            Execute Python Pipeline
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <div class="card shadow-sm">
+                <div class="card-header bg-white fw-bold">Methodology</div>
+                <div class="card-body small text-muted">
+                    <p><strong>1. Asymmetric Linear Prediction</strong><br>Calculates SSD along image gradients.</p>
+                    <p><strong>2. Spatial Color Histograms</strong><br>Optimized border matching using local blocks.</p>
+                    <p><strong>3. Deep Semantic Features</strong><br>Uses ResNet-18 embeddings via PyTorch.</p>
+                    <p class="mb-0"><strong>4. Island Assembler</strong><br>Greedy Kruskal-like approach enforcing Best Buddies.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-bold">Pipeline Output</div>
+                <div class="card-body d-flex flex-column align-items-center justify-content-center result-box" id="resultContainer">
+                    <div class="text-center text-muted" id="placeholderUI">
+                        <p class="mb-0">Please upload an image and click Execute.</p>
+                    </div>
+                    <div id="loadingSpinner" class="text-center">
+                        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;"></div>
+                        <h5 class="mt-3 text-primary">Running Python Logic...</h5>
+                        <p class="text-muted small">Extracting features and assembling islands.</p>
+                    </div>
+                    <div id="resultsUI" class="w-100 d-none text-center">
+                        <ul class="nav nav-tabs justify-content-center mb-3" id="resultTabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" id="gif-tab" data-bs-toggle="tab" data-bs-target="#gif" type="button" role="tab">Reconstruction Process (GIF)</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="viz-tab" data-bs-toggle="tab" data-bs-target="#viz" type="button" role="tab">Islands Visualized</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="pure-tab" data-bs-toggle="tab" data-bs-target="#pure" type="button" role="tab">Final Image</button>
+                            </li>
+                        </ul>
+                        <div class="tab-content" id="resultTabsContent">
+                            <div class="tab-pane fade show active" id="gif" role="tabpanel">
+                                <img id="resGif" src="" class="img-fluid rounded shadow-sm">
+                            </div>
+                            <div class="tab-pane fade" id="viz" role="tabpanel">
+                                <img id="resViz" src="" class="img-fluid rounded shadow-sm">
+                            </div>
+                            <div class="tab-pane fade" id="pure" role="tabpanel">
+                                <img id="resPure" src="" class="img-fluid rounded shadow-sm">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container my-4 d-none" id="docView">
+    <div class="row">
+        
+        <div class="col-lg-3">
+            <nav id="doc-sidebar" class="sticky-sidebar">
+                <h6 class="fw-bold px-3 mb-3 text-uppercase text-muted" style="font-size: 0.85rem;">Περιεχομενα</h6>
+                <nav class="nav nav-pills flex-column sidebar-nav">
+                    <a class="nav-link" href="#sec-summary">Περίληψη</a>
+                    <a class="nav-link" href="#sec-problem">Αντιμετώπιση Προβλήματος</a>
+                    <a class="nav-link" href="#sec-features">Εξαγωγή Χαρακτηριστικών</a>
+                    <a class="nav-link" href="#sec-adjacency">Μοντελοποίηση Συμβατότητας</a>
+                    <a class="nav-link" href="#sec-reconstruction">Αλγόριθμος Ανακατασκευής</a>
+                    <a class="nav-link" href="#sec-evaluation">Αξιολόγηση & Αποτελέσματα</a>
+                    <a class="nav-link" href="#sec-discussion">Πειραματική Ανάλυση</a>
+                    <a class="nav-link" href="#sec-datasets">Σύνολα Δεδομένων</a>
+                    <a class="nav-link" href="#sec-contributions">Κατανομή Εργασιών</a>
+                </nav>
+            </nav>
+        </div>
+
+        <div class="col-lg-9">
+            <div class="card shadow-sm">
+                <div class="card-body p-5">
+                    
+                    <div class="text-center mb-5">
+                        <img src="https://upload.wikimedia.org/wikipedia/en/a/a4/UNIPI_Emblem.png" alt="UniPi Logo" style="height: 80px;" class="mb-4">
+                        <h2 class="fw-bold text-primary mb-2">Ανάλυση Εικόνας 2025-2026</h2>
+                        <h5 class="text-muted mb-4">Απαλλακτική Εργασία: Jigsaw Reconstruction</h5>
+                        
+                        <div class="alert alert-danger fw-bold d-inline-block shadow-sm text-start" role="alert">
+                             Ο φοιτητής Ζουμπουλίδης Γεώργιος Π22048 επιθυμεί να κοπεί στο μάθημα αν η εργασία πάρει βαθμό &lt; 9.
+                        </div>
+                    </div>
+                    
+                    <section id="sec-summary" class="content-section">
+                        <h4 class="fw-bold border-bottom pb-2">Περίληψη</h4>
+                        <p>Η παρούσα αναφορά παρουσιάζει την ανάπτυξη ενός συστήματος για την αυτόματη επίλυση του Jigsaw Puzzle Problem. Στόχος είναι η ανασύνθεση μιας αρχικής εικόνας από ένα σύνολο ανακατεμένων κομματιών, τα οποία έχουν υποστεί και περιστροφή. Η μεθοδολογία μας είναι υβριδική και συνδυάζει τρεις προσεγγίσεις: κλασικούς αλγορίθμους γραμμικής πρόβλεψης, χωρικά ιστογράμματα χρώματος (Spatial Color Histograms) και μοντέλα Βαθιάς Μάθησης (ResNet-18) για την κατανόηση του περιεχομένου. Η ανακατασκευή γίνεται με τη στρατηγική Island Building χρησιμοποιώντας έναν Greedy (Best-First) αλγόριθμο, όπου δημιουργούνται σταδιακά μεγαλύτερες ομάδες κομματιών με βάση την αυστηρή συμβατότητα. Το σύστημα δοκιμάστηκε σε πλέγματα διαστάσεων έως 25x25 και επιτυγχάνει υψηλή ακρίβεια τόσο στην τοποθέτηση όσο και στον προσανατολισμό των κομματιών.</p>
+                    </section>
+
+                    <section id="sec-problem" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Αντιμετώπιση του προβλήματος</h4>
+                        <p>Σύμφωνα με την τεκμηρίωση του μαθήματος, θεωρούμε μια εικόνα διαιρεμένη σε ένα πλέγμα N x M κομματιών. Κάθε κομμάτι p<sub>i</sub> μπορεί να περιστραφεί κατά γωνία θ ∈ {0°, 90°, 180°, 270°}. Το πρόβλημα μοντελοποιείται ως πρόβλημα βελτιστοποίησης όπου αναζητούμε την τοποθέτηση που ελαχιστοποιεί το συνολικό κόστος ασυμβατότητας στα σύνορα των κομματιών.</p>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="doc-image-container">
+                                    <img src="doc_imgs/sample_problem_representation.jpg" class="img-fluid rounded" alt="Αναπαράσταση προβλήματος">
+                                    <p class="text-muted small">Εικόνα 1: Αναπαράσταση του προβλήματος</p>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="doc-image-container">
+                                    <img src="doc_imgs/sample_problem_solution.jpg" class="img-fluid rounded" alt="Επίλυση προβλήματος">
+                                    <p class="text-muted small">Εικόνα 2: Επίλυση του προβλήματος</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="sec-features" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Εξαγωγή Χαρακτηριστικών (Feature Extraction)</h4>
+                        <p>Για την αξιόπιστη σύγκριση των κομματιών, υιοθετήθηκε μια υβριδική προσέγγιση που συνδυάζει τοπική πληροφορία ορίων και σημασιολογική πληροφορία περιεχομένου.</p>
+                        
+                        <h6 class="fw-bold mt-4 text-primary">1. Asymmetric Linear Prediction (Classical)</h6>
+                        <p>Αντί της απλής σύγκρισης των pixels στα όρια (pixel matching), η οποία αποτυγχάνει σε περιπτώσεις gradient (π.χ. φωτισμός), χρησιμοποιήσαμε την μέθοδο της γραμμικής πρόβλεψης. Για κάθε πλευρά ενός κομματιού, υπολογίζουμε την "τάση" του χρώματος με βάση τις δύο τελευταίες γραμμές pixels:</p>
+                        <div class="bg-light p-3 rounded text-center my-3 font-monospace">
+                            P<sub>pred</sub> = 2 · B<sub>outer</sub> - B<sub>inner</sub>
+                        </div>
+                        <p>Όπου B<sub>outer</sub> είναι η ακραία γραμμή pixels και B<sub>inner</sub> η αμέσως προηγούμενη. Αυτό μας επιτρέπει να προβλέψουμε πώς θα έπρεπε να μοιάζει η επόμενη γραμμή στο γειτονικό κομμάτι.</p>
+
+                        <div class="doc-image-container">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/3/3a/Linear_regression.svg" class="img-fluid rounded" style="background: white;" alt="Linear Prediction">
+                            <p class="text-muted small">Σχήμα: Οπτική αναπαράσταση της Γραμμικής Πρόβλεψης (Extrapolation) στα όρια.</p>
+                        </div>
+
+                        <h6 class="fw-bold mt-4 text-primary">2. Spatial Color Histograms (Advanced Heuristic)</h6>
+                        <p>Για την επίλυση του προβλήματος αμφισημίας σε μεγάλα πλέγματα (π.χ. 10x10), αναβαθμίσαμε τον χρωματικό περιγραφέα. Χωρίζουμε κάθε πλευρά σε 4 διακριτά τμήματα (spatial blocks) και υπολογίζουμε το ιστόγραμμα χρώματος (LAB space) για το καθένα. Αυτή η τεχνική επιτρέπει στον αλγόριθμο να διακρίνει πλευρές με παρόμοια χρώματα αλλά διαφορετική χωρική κατανομή.</p>
+
+                        <h6 class="fw-bold mt-4 text-primary">3. Deep Semantic Features (Deep Learning)</h6>
+                        <p>Για την επίλυση σημασιολογικών ασυνεχειών (π.χ. γρασίδι που ενώνεται με μάτι), χρησιμοποιήσαμε το προ-εκπαιδευμένο δίκτυο ResNet-18.</p>
+                        <ul>
+                            <li>Εξάγουμε τμήματα (crops) 32x32 pixels από κάθε πλευρά.</li>
+                            <li>Τα περνάμε από το δίκτυο και λαμβάνουμε διανύσματα χαρακτηριστικών (Feature Vectors) διάστασης 512.</li>
+                            <li>Αυτά τα διανύσματα κωδικοποιούν την "υφή" (texture context) και λειτουργούν ως φίλτρο απόρριψης για ταιριάσματα που είναι μαθηματικά πιθανά αλλά οπτικά λάθος.</li>
+                        </ul>
+
+                        <div class="doc-image-container">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/6/63/Typical_cnn.png" class="img-fluid rounded" alt="CNN Architecture">
+                            <p class="text-muted small">Σχήμα: Διαδικασία εξαγωγής σημασιολογικών διανυσμάτων (512-d) μέσω CNN αρχιτεκτονικής.</p>
+                        </div>
+                    </section>
+
+                    <section id="sec-adjacency" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Μοντελοποίηση Συμβατότητας (Adjacency Modeling)</h4>
+                        <p>Ο υπολογισμός του κόστους σύνδεσης μεταξύ δύο κομματιών u και v γίνεται μέσω ενός σύνθετου πίνακα κόστους (Compatibility Matrix).</p>
+                        
+                        <h6 class="fw-bold mt-4">1. Mahalanobis Gradient Compatibility (MGC) / Linear Prediction SSD</h6>
+                        <p>Η απλή Ευκλείδεια απόσταση αδυνατεί να διαχειριστεί σωστά τη διαφορά στη μεταβλητότητα των υφών (π.χ. ο ουρανός έχει χαμηλή διακύμανση, ενώ η βλάστηση υψηλή). Για τον λόγο αυτό, υιοθετήθηκε η μετρική Mahalanobis Gradient Compatibility (MGC), η οποία σταθμίζει το σφάλμα πρόβλεψης με βάση τον πίνακα συνδιακύμανσης των pixels:</p>
+                        
+                        <div class="bg-light p-3 rounded text-center my-3 font-monospace">
+                            D<sub>MGC</sub>(u,v) = (P<sub>u</sub> - B<sub>v</sub>)<sup>T</sup> Σ<sup>-1</sup> (P<sub>u</sub> - B<sub>v</sub>)
+                        </div>
+
+                        <p>Στην υλοποίηση του κώδικα, αυτό προσεγγίζεται μέσω SSD (Squared Euclidean) πάνω στην ασύμμετρη πρόβλεψη, με κανονικοποίηση ανά γραμμή.</p>
+
+                        <h6 class="fw-bold mt-4">2. Normalization & Hybrid Score</h6>
+                        <p>Για να εξισορροπηθούν οι διαφορές μεταξύ περιοχών υψηλής συχνότητας (υφές) και χαμηλής συχνότητας, εφαρμόζουμε κανονικοποίηση με βάση τη διάμεσο (median normalization) ανά γραμμή του πίνακα κόστους. Η τελική συνάρτηση κόστους είναι:</p>
+                        <div class="bg-light p-3 rounded text-center my-3 font-monospace">
+                            cost = w<sub>math</sub> · D<sub>Math</sub> + w<sub>AI</sub> · D<sub>Cosine</sub>(F<sub>u</sub>, F<sub>v</sub>) + w<sub>heur</sub> · D<sub>SpatialHist</sub>
+                        </div>
+                        <p>Όπου χρησιμοποιήθηκαν από προεπιλογή βάρη w<sub>math</sub> = 0.85 και w<sub>AI</sub> = 0.15.</p>
+                    </section>
+
+                    <section id="sec-reconstruction" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Αλγόριθμος Ανακατασκευής (Global Reconstruction)</h4>
+                        <p>Υλοποιήσαμε έναν αλγόριθμο Agglomerative Clustering (Island Building) με Greedy επιλογή της βέλτιστης κίνησης (Best-First).</p>
+
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="doc-image-container">
+                                    <img src="doc_imgs/sample_island_building_process.gif" class="img-fluid rounded" alt="Island Building">
+                                    <p class="text-muted small">Σχήμα 1: Οπτική Διαδικασία Island Building</p>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="doc-image-container">
+                                    <img src="https://upload.wikimedia.org/wikipedia/commons/b/bb/KruskalDemo.gif" class="img-fluid rounded" alt="Kruskal Algorithm">
+                                    <p class="text-muted small">Σχήμα: Θεωρητική αναπαράσταση ένωσης κόμβων μέσω του αλγορίθμου Kruskal.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h6 class="fw-bold mt-4">1. Διαδικασία Επίλυσης</h6>
+                        <p>Η διαδικασία ακολουθεί μια "άπληστη" (greedy) λογική σε παγκόσμιο επίπεδο (global scope), αντί για τοπικό (local/raster scan).</p>
+                        <ol>
+                            <li><strong>Αρχικοποίηση:</strong> Κάθε κομμάτι (και οι 4 περιστροφές του) θεωρείται ως ξεχωριστή "νησίδα" (Island).</li>
+                            <li><strong>Υπολογισμός Ζευγών:</strong> Υπολογίζονται τα scores για όλους τους πιθανούς συνδυασμούς 4N x 4N.</li>
+                            <li><strong>Ευριστικός Κανόνας:</strong> Μια σύνδεση θεωρείται έγκυρη ΜΟΝΟ αν το κομμάτι Α θεωρεί το Β ως τον καλύτερο γείτονα ΚΑΙ το Β θεωρεί το Α ως τον καλύτερο γείτονα (Mutual Best Match).</li>
+                            <li><strong>Ratio Test (Lowe):</strong> Επιπλέον, εφαρμόζεται έλεγχος λόγου: Score1st / Score2nd < Threshold. Αν η καλύτερη επιλογή δεν είναι ξεκάθαρα ανώτερη από τη δεύτερη, η σύνδεση απορρίπτεται για να αποφευχθούν λάθη σε ομοιογενείς περιοχές.</li>
+                            <li><strong>Συγχώνευση:</strong> Επιλέγεται το ζεύγος με το χαμηλότερο κόστος (Greedy selection). Όταν δύο νησίδες ενώνονται, υπολογίζεται ο πίνακας περιστροφής και μετάθεσης ώστε η μία νησίδα να "κουμπώσει" στο σύστημα συντεταγμένων της άλλης.</li>
+                        </ol>
+
+                        <h6 class="fw-bold mt-4">2. Πολυπλοκότητα</h6>
+                        <p>Η πολυπλοκότητα του αλγορίθμου καθορίζεται κυρίως από τον υπολογισμό του πίνακα συμβατότητας. Για Ν κομμάτια και 4 περιστροφές, έχουμε 4Ν οντότητες. Ο υπολογισμός των αποστάσεων απαιτεί O((4N)²) πράξεις. Η ταξινόμηση των ακμών (sorting) απαιτεί O(E log E) όπου E ≈ 16N². Χάρη στη διανυσματική υλοποίηση (vectorization) με τη βιβλιοθήκη NumPy, ο χρόνος εκτέλεσης για 10x10 παραμένει εντός ολίγων δευτερολέπτων.</p>
+                    </section>
+
+                    <section id="sec-evaluation" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Αξιολόγηση και Αποτελέσματα</h4>
+                        <h6 class="fw-bold mt-4">1. Metrics</h6>
+                        <ul>
+                            <li><strong>Neighbor Accuracy:</strong> Το ποσοστό των ζευγών που ενώθηκαν σωστά (γειτονικά στην αρχική εικόνα). Η μέθοδός μας επιτυγχάνει τυπικά 100% σε εικόνες με υψηλή πληροφορία υφής.</li>
+                            <li><strong>Rotation Accuracy:</strong> Το ποσοστό των κομματιών που έχουν τον σωστό σχετικό προσανατολισμό.</li>
+                        </ul>
+                        <p>Αξίζει να σημειωθεί ότι ο αλγόριθμος είναι αναλλοίωτος ως προς την ολική περιστροφή (rotation invariant). Μια λύση που είναι περιστραμμένη κατά 180° σε σχέση με την αρχική εικόνα θεωρείται μαθηματικά ορθή, καθώς η τοπολογία των γειτόνων διατηρείται ακέραια.</p>
+                    </section>
+
+                    <section id="sec-discussion" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Πειραματική Αξιολόγηση και Συζήτηση</h4>
+                        
+                        <h6 class="fw-bold mt-4 text-primary">1. Ανάλυση Επιδόσεων σε Δύσκολες Συνθήκες</h6>
+                        <p><strong>Υψηλή Απόδοση σε Υφές:</strong> Ο αλγόριθμος επέδειξε εξαιρετική ευστάθεια σε περιοχές με έντονη υφή (high-texture areas). Ο μηχανισμός κατάφερε να "κλειδώσει" σωστά πολύπλοκα μοτίβα, καθώς η υψηλή διακύμανση των pixel σε αυτές τις περιοχές καθιστά τα ταιριάσματα μοναδικά.</p>
+                        <p><strong>Σφάλματα σε Ομοιογενείς Περιοχές (Inversion):</strong> Σε περιοχές χαμηλής πληροφορίας, όπως ο καθαρός ουρανός ή ομαλές επιφάνειες, παρατηρήθηκε το φαινόμενο της "Νησιωτικής Αντιστροφής" (Island Inversion). Συγκεκριμένα, ομάδες κομματιών ενώθηκαν σωστά μεταξύ τους, σχηματίζοντας μια συνεκτική νησίδα, η οποία όμως τοποθετήθηκε ανεστραμμένη (180°) σε σχέση με την υπόλοιπη εικόνα. Αυτό οφείλεται στη συμμετρία της πληροφορίας χρώματος: ένα μπλε τετράγωνο ταιριάζει με ένα άλλο μπλε τετράγωνο εξίσου καλά είτε είναι όρθιο είτε ανάποδα.</p>
+
+                        <div class="doc-image-container">
+                            <img src="doc_imgs/sample_island_inversion.jpg" class="img-fluid rounded" alt="Νησιωτική Αντιστροφή">
+                            <p class="text-muted small">Εικόνα 3: Φαινόμενο νησιωτικής αντιστροφής</p>
+                        </div>
+
+                        <h6 class="fw-bold mt-4 text-primary">2. Η Υπεροχή της Γραμμικής Πρόβλεψης (Linear Prediction)</h6>
+                        <p>Από τη σύγκριση μεταξύ φυσικών φωτογραφιών και τεχνητών εικόνων, διαπιστώθηκε ότι ο αλγόριθμος αποδίδει αισθητά καλύτερα στις δεύτερες. Αυτό επιβεβαιώνει την υπόθεση ότι το ευριστικό μοντέλο της Γραμμικής Πρόβλεψης λειτουργεί ιδανικά όταν η μετάβαση του χρώματος είναι μαθηματικά ομαλή.</p>
+
+                        <h6 class="fw-bold mt-4 text-primary">3. Σύγκριση Μαθηματικών vs AI</h6>
+                        <p>Ένα κρίσιμο συμπέρασμα της εργασίας αφορά τη στάθμιση των ευριστικών κανόνων. Πειραματικά αποδείχθηκε ότι τα Μαθηματικά Χαρακτηριστικά (Linear Prediction) είναι πολύ πιο ισχυρά για την ακριβή τοποθέτηση (snapping) από τα Σημασιολογικά Χαρακτηριστικά (AI/ResNet). Το AI είναι εξαιρετικό στο να αναγνωρίζει τι είναι το κομμάτι, αλλά χρησιμοποιείται κυρίως ως μηχανισμός απόρριψης (veto).</p>
+
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="doc-image-container">
+                                    <img src="doc_imgs/sample_math_100_ai_0.jpg" class="img-fluid rounded" alt="100% Μαθηματικά">
+                                    <p class="text-muted small">Εικόνα 4: 100% Μαθηματικά 0% ΑΙ</p>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="doc-image-container">
+                                    <img src="doc_imgs/sample_math_50_ai_50.jpg" class="img-fluid rounded" alt="50% Μαθηματικά 50% AI">
+                                    <p class="text-muted small">Εικόνα 5: 50% Μαθηματικά 50% AI</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h6 class="fw-bold mt-4 text-primary">4. Ευαισθησία σε Περιοδικά Μοτίβα (Sensitivity to Periodic Patterns)</h6>
+                        <p>Μια σημαντική παρατήρηση προέκυψε από την ανάλυση εικόνων με έντονη περιοδικότητα στη δομή τους. Όπως φαίνεται στο αποτέλεσμα, ο αλγόριθμος κατόρθωσε να ανασυνθέσει με επιτυχία την περιοχή του προσώπου της γάτας (Island 1), όπου τα χαρακτηριστικά παρουσιάζουν υψηλή μοναδικότητα. Αντιθέτως, απέτυχε να ενοποιήσει σωστά τις περιοχές που απεικονίζουν το πλέγμα της αιώρας. Σε τέτοιες δομές η βέλτιστη σύνδεση είναι σχεδόν πανομοιότυπη με τη δεύτερη βέλτιστη, οδηγώντας σε αποτυχία του Ratio Test, ή μαθηματικά τέλεια ταιριάσματα λάθος κομματιών. Το πείραμα αυτό καταδεικνύει ότι ενώ η μέθοδος είναι στιβαρή σε φυσικές εικόνες με "πλούσια" πληροφορία, απαιτεί βελτιώσεις για την επίλυση τεχνητών ή περιοδικών μοτίβων.</p>
+
+                        <div class="doc-image-container">
+                            <img src="doc_imgs/sample_wrong_texture_calculation.jpg" class="img-fluid rounded" alt="Λάθος Textures">
+                            <p class="text-muted small">Εικόνα 6: Λάθος υπολογισμός textures</p>
+                        </div>
+                    </section>
+
+                    <section id="sec-datasets" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Σύνολα Δεδομένων (Datasets)</h4>
+                        <p>Για την αξιολόγηση του συστήματος χρησιμοποιήθηκε ένα επιλεγμένο σύνολο εικόνων ποικίλης θεματολογίας: εικόνες με πλούσια υφή (φυσικά τοπία, ζώα) για τον έλεγχο των κλασικών χαρακτηριστικών, εικόνες με μεγάλες ομοιογενείς περιοχές (καθαρός ουρανός) για τη μελέτη του φαινομένου της νησιωτικής αντιστροφής, και εικόνες με περιοδικά μοτίβα (όπως η αιώρα) για τον έλεγχο ανθεκτικότητας του Ratio Test.</p>
+                    </section>
+
+                    <section id="sec-contributions" class="content-section mt-5">
+                        <h4 class="fw-bold border-bottom pb-2">Κατανομή Εργασιών (Contributions)</h4>
+                        <p>Η υλοποίηση της εργασίας κατανεμήθηκε στα μέλη της ομάδας ως εξής:</p>
+                         <ul>
+                            <li><strong>Φραγκίσκος Πρίντεζης (Π22235):</strong> Υλοποίηση των αλγορίθμων Feature Extraction (Heuristics, Linear Prediction, Spatial Histograms), κατασκευή του Compatibility Engine, ενσωμάτωση του ResNet-18 (Deep Semantic Descriptors) και γενική αρχιτεκτονική του συστήματος.</li>
+                            <li><strong>Γεώργιος Κορομπίλης (Π22075):</strong> Σχεδιασμός και ανάπτυξη του Interactive Web UI, διασύνδεση API (Flask) και υλοποίηση της λογικής του ιστορικού εκτελέσεων.</li>
+                            <li><strong>Γεώργιος Ζουμπουλίδης (Π22048):</strong> Ανάπτυξη και ενσωμάτωση του αλγορίθμου Global Reconstruction (Island Assembler/Kruskal).</li>
+                        </ul>
+                        <p>Η συνεργασία έγινε με Visual Studio Live Share</p>
+                    </section>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const navDemo = document.getElementById('navDemo');
+    const navDoc = document.getElementById('navDoc');
+    const demoView = document.getElementById('demoView');
+    const docView = document.getElementById('docView');
+
+    navDemo.addEventListener('click', () => {
+        navDemo.classList.add('active');
+        navDoc.classList.remove('active');
+        demoView.classList.remove('d-none');
+        docView.classList.add('d-none');
+    });
+
+    navDoc.addEventListener('click', () => {
+        navDoc.classList.add('active');
+        navDemo.classList.remove('active');
+        docView.classList.remove('d-none');
+        demoView.classList.add('d-none');
+    });
+
+    const weightProfile = document.getElementById('weightProfile');
+    const customWeights = document.getElementById('customWeights');
+    const wMath = document.getElementById('wMath');
+    const wDeep = document.getElementById('wDeep');
+    const wHeur = document.getElementById('wHeur');
+    const valMath = document.getElementById('valMath');
+    const valDeep = document.getElementById('valDeep');
+    const valHeur = document.getElementById('valHeur');
+
+    weightProfile.addEventListener('change', (e) => {
+        if(e.target.value === 'custom') {
+            customWeights.classList.remove('opacity-50', 'pe-none');
+        } else {
+            customWeights.classList.add('opacity-50', 'pe-none');
+            if(e.target.value === 'balanced') { wMath.value = 0.85; wDeep.value = 0.15; wHeur.value = 0; }
+            else if(e.target.value === 'classic') { wMath.value = 1.0; wDeep.value = 0; wHeur.value = 0; }
+            else if(e.target.value === 'ai') { wMath.value = 0.50; wDeep.value = 0.50; wHeur.value = 0; }
+            updateLabels();
+        }
+    });
+
+    function updateLabels() {
+        valMath.innerText = parseFloat(wMath.value).toFixed(2);
+        valDeep.innerText = parseFloat(wDeep.value).toFixed(2);
+        valHeur.innerText = parseFloat(wHeur.value).toFixed(2);
+    }
+
+    [wMath, wDeep, wHeur].forEach(el => el.addEventListener('input', updateLabels));
+
+    document.getElementById('solverForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const fileInput = document.getElementById('imageInput');
+        if (!fileInput.files.length) return;
+
+        document.getElementById('placeholderUI').classList.add('d-none');
+        document.getElementById('resultsUI').classList.add('d-none');
+        document.getElementById('loadingSpinner').style.display = 'block';
+        document.getElementById('btnSolve').disabled = true;
+
+        const formData = new FormData();
+        formData.append('image', fileInput.files[0]);
+        formData.append('grid_size', document.getElementById('gridSizeInput').value);
+        formData.append('w_math', wMath.value);
+        formData.append('w_deep', wDeep.value);
+        formData.append('w_heur', wHeur.value);
+
+        try {
+            const response = await fetch('/solve', { method: 'POST', body: formData });
+            const data = await response.json();
+
+            if (response.ok) {
+                document.getElementById('resGif').src = data.gif + "?t=" + new Date().getTime();
+                document.getElementById('resViz').src = data.viz + "?t=" + new Date().getTime();
+                document.getElementById('resPure').src = data.pure + "?t=" + new Date().getTime();
+                
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.getElementById('resultsUI').classList.remove('d-none');
+            } else {
+                alert('Error: ' + data.error);
+                document.getElementById('loadingSpinner').style.display = 'none';
+                document.getElementById('placeholderUI').classList.remove('d-none');
+            }
+        } catch (err) {
+            alert('Request failed. Is the Flask server running?');
+            document.getElementById('loadingSpinner').style.display = 'none';
+            document.getElementById('placeholderUI').classList.remove('d-none');
+        } finally {
+            document.getElementById('btnSolve').disabled = false;
+        }
+    });
+</script>
+</body>
+</html>
